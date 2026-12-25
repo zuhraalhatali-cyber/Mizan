@@ -22,7 +22,17 @@
 <p id="authMessage" class="muted" aria-live="polite"></p>
 <button class="btn primary" id="authSubmit" type="submit" style="width:100%">دخول</button>
 </form>
-<p class="muted" style="text-align:center;font-size:13px">يتطلب تسجيل الهاتف تفعيل مزود Phone في إعدادات Supabase. لا تشارك كلمة مرورك مع أي شخص.</p>
+<div style="text-align:center;margin-top:14px"><button type="button" class="btn" id="forgotBtn">نسيت كلمة المرور؟</button></div>
+<div id="recoveryPanel" class="hidden" style="max-width:520px;margin:18px auto 0;padding-top:14px;border-top:1px solid #e3ebe6">
+<h3>استعادة كلمة المرور</h3>
+<p class="muted">سنرسل رمز تحقق إلى رقم هاتفك المسجل. أدخل الرمز ثم اختر كلمة مرور جديدة.</p>
+<button type="button" class="btn" id="sendRecovery">إرسال رمز التحقق</button>
+<div id="recoveryFields" class="hidden">
+<label for="recoveryCode">رمز التحقق</label><input id="recoveryCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+<label for="newPassword">كلمة المرور الجديدة</label><input id="newPassword" type="password" minlength="8" autocomplete="new-password">
+<button type="button" class="btn primary" id="finishRecovery" style="margin-top:12px">تحديث كلمة المرور</button>
+</div><p id="recoveryMessage" aria-live="polite"></p></div>
+<p class="muted" style="text-align:center;font-size:13px">يتطلب تسجيل الهاتف تفعيل مزود Phone وإعداد مزود رسائل SMS في Supabase. لا تشارك كلمة مرورك أو رمز التحقق مع أي شخص.</p>
 </section>
 <section id="app" class="hidden">
 <div class="row" style="margin:12px 0"><h2 id="welcome">لوحة التحكم</h2><button class="btn" id="logout">تسجيل الخروج</button></div>
@@ -37,17 +47,21 @@ const SUPABASE_KEY="sb_publishable_YJ2IeGfNqRsduntCXIQ0Ig_VJelGEBt";
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 let mode="login",user=null,profile=null,selectedCustomer=null,customers=[];
 const $=id=>document.getElementById(id), money=n=>Number(n||0).toFixed(3)+" ر.ع";
+$("forgotBtn").onclick=()=>{$("recoveryPanel").classList.toggle("hidden");$("recoveryFields").classList.add("hidden");msg("recoveryMessage","");};
+$("sendRecovery").onclick=async()=>{const phone=normalizePhone($("phone").value);if(!/^\\+[1-9][0-9]{7,14}$/.test(phone)){msg("recoveryMessage","أدخل رقم هاتفك بصيغة دولية أولاً.","error");return;}msg("recoveryMessage","جارٍ إرسال الرمز...");try{const {error}=await sb.auth.signInWithOtp({phone,options:{shouldCreateUser:false}});if(error)throw error;$("recoveryFields").classList.remove("hidden");msg("recoveryMessage","إذا كان الرقم مسجلاً، فسيصلك رمز تحقق. أدخله لإكمال الاستعادة.","success");}catch(e){msg("recoveryMessage",e.message||"تعذر إرسال الرمز.","error");}};
+$("finishRecovery").onclick=async()=>{const phone=normalizePhone($("phone").value),token=$("recoveryCode").value.trim(),password=$("newPassword").value;if(!/^\\d{6}$/.test(token)){msg("recoveryMessage","أدخل رمز التحقق المكوّن من 6 أرقام.","error");return;}if(password.length<8){msg("recoveryMessage","كلمة المرور يجب أن تتكون من 8 أحرف على الأقل.","error");return;}try{const {error:ve}=await sb.auth.verifyOtp({phone,token,type:"sms"});if(ve)throw ve;const {error:ue}=await sb.auth.updateUser({password});if(ue)throw ue;msg("recoveryMessage","تم تحديث كلمة المرور. يمكنك تسجيل الدخول الآن.","success");$("recoveryFields").classList.add("hidden");await sb.auth.signOut();}catch(e){msg("recoveryMessage",e.message||"تعذر تحديث كلمة المرور.","error");}};
 function msg(id,text,kind="muted"){const e=$(id);e.textContent=text;e.className=kind}
 document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{mode=b.dataset.mode;document.querySelectorAll("[data-mode]").forEach(x=>x.classList.toggle("active",x===b));$("extraFields").classList.toggle("hidden",mode==="login");$("authSubmit").textContent=mode==="login"?"دخول":mode==="driver"?"إنشاء حساب سائق":"تفعيل حساب العميل";msg("authMessage","");});
 function normalizePhone(v){return v.trim().replace(/[\s()-]/g,"")}
 $("authForm").onsubmit=async e=>{e.preventDefault();msg("authMessage","جارٍ الاتصال...");const phone=normalizePhone($("phone").value),password=$("password").value;
 try{
- if(mode==="login"){const {data,error}=await sb.auth.signInWithPassword({phone,password});if(error)throw error;user=data.user;}
+ if(mode==="login"){const {data,error}=await sb.auth.signInWithPassword({phone,password});if(error)throw error;user=data.user;await loadApp();}
  else {const {data,error}=await sb.auth.signUp({phone,password,options:{data:{display_name:$("displayName").value.trim()}}});if(error)throw error;if(!data.user)throw Error("تعذر إنشاء الحساب.");user=data.user;
+ if(!data.session){msg("authMessage","أرسلنا رمز تحقق إلى هاتفك. أدخل الرمز لإكمال إنشاء الحساب.","success");const token=prompt("أدخل رمز التحقق المرسل إلى هاتفك (6 أرقام):");if(!token)throw Error("لم يكتمل التحقق.");const {error:otpError}=await sb.auth.verifyOtp({phone,token:token.trim(),type:"sms"});if(otpError)throw otpError;}
  if(mode==="driver"){const {error:pe}=await sb.from("drivers").insert({user_id:user.id,display_name:$("displayName").value.trim(),phone_number:phone});if(pe)throw pe;}
  else {const {error:ce}=await sb.rpc("claim_customer_account",{p_customer_no:$("customerNo").value.trim()});if(ce)throw ce;}
- }
- await loadApp();
+ await loadApp();}
+
 }catch(err){msg("authMessage",err.message||"تعذر إكمال العملية.","error");}};
 async function loadApp(){const {data:{user:u}}=await sb.auth.getUser();if(!u)throw Error("يرجى تسجيل الدخول.");user=u;$("auth").classList.add("hidden");$("app").classList.remove("hidden");$("sessionLabel").textContent=u.phone||"حساب مسجل";const {data:d,error}=await sb.from("drivers").select("*").eq("user_id",u.id).maybeSingle();if(error)throw error;profile=d;
 const {data:c}=await sb.from("customers").select("*").eq(profile?"driver_id":"auth_user_id",u.id).order("created_at",{ascending:false});customers=c||[];
