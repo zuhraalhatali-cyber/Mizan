@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#075b46"><title>ميزان | إدارة الديون</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#14231f;background:#f4f7f5;--green:#075b46;--gold:#d6a943;--blue:#2456a6;--teal:#0e9b91;--purple:#7650a8;--coral:#d96c62}
+*{box-sizing:border-box}body{margin:0}header{background:var(--green);color:white;padding:20px max(18px,calc((100% - 1050px)/2));display:flex;align-items:center;justify-content:space-between;gap:12px}header strong{font-size:26px;letter-spacing:.5px}header small{color:#e8d49b}.wrap{max-width:1050px;margin:28px auto;padding:0 16px}.card{background:white;border:1px solid #e3ebe6;border-radius:18px;padding:22px;box-shadow:0 8px 30px #0b4d3910;margin-bottom:18px}.hero{text-align:center;padding:28px}.hero h1{color:var(--green);margin:0 0 8px}.muted{color:#65736d}.tabs,.actions{display:flex;gap:8px;flex-wrap:wrap}.tabs button,.btn{border:0;border-radius:11px;padding:11px 16px;font-weight:700;cursor:pointer;background:#e9f2ed;color:var(--green)}button.active,.btn.primary{background:var(--green);color:white}.btn.gold{background:var(--gold);color:#28200c}.btn:disabled{opacity:.5;cursor:not-allowed}label{display:block;font-weight:650;margin:12px 0 6px}input,select,textarea{width:100%;padding:13px;border:1px solid #d5e0da;border-radius:10px;font:inherit;background:#fff}form{max-width:520px;margin:auto}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.stat{padding:16px;border-radius:14px;background:#eff7f2}.stat b{font-size:24px;display:block;color:var(--green)}.hidden{display:none!important}.error{color:#b33b32}.success{color:#08734f}.item{padding:14px 0;border-bottom:1px solid #edf1ee}.item:last-child{border:0}.pill{display:inline-block;padding:4px 9px;border-radius:30px;background:#e8f5f2;color:#08756b;font-size:12px}.row{display:flex;justify-content:space-between;align-items:center;gap:10px}.danger{color:#b33b32}footer{text-align:center;color:#7c8983;padding:28px;font-size:13px}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+<header><div><strong>ميزان</strong><br><small>حسابات أوضح، وثقة أكبر</small></div><span id="sessionLabel">إدارة الديون والمدفوعات</span></header>
+<main class="wrap">
+<section class="card hero"><h1>مرحباً بك في ميزان</h1><p class="muted">منصة لتنظيم حسابات العملاء والديون والمدفوعات بين السائق والعميل.</p></section>
+<section id="auth" class="card">
+<div class="tabs"><button class="active" data-mode="login">تسجيل الدخول</button><button data-mode="driver">إنشاء حساب سائق</button><button data-mode="customer">تفعيل حساب عميل</button></div>
+<form id="authForm">
+<label for="phone">رقم الهاتف بصيغة دولية</label><input id="phone" type="tel" placeholder="+968XXXXXXXX" autocomplete="tel" required>
+<label for="password">كلمة المرور</label><input id="password" type="password" minlength="8" autocomplete="current-password" required>
+<div id="extraFields" class="hidden"><label for="displayName">الاسم</label><input id="displayName" type="text" placeholder="الاسم الكامل"><label for="customerNo">رقم العميل الذي أعطاك إياه السائق</label><input id="customerNo" type="text" placeholder="رقم العميل"></div>
+<p id="authMessage" class="muted" aria-live="polite"></p>
+<button class="btn primary" id="authSubmit" type="submit" style="width:100%">دخول</button>
+</form>
+<p class="muted" style="text-align:center;font-size:13px">يتطلب تسجيل الهاتف تفعيل مزود Phone في إعدادات Supabase. لا تشارك كلمة مرورك مع أي شخص.</p>
+</section>
+<section id="app" class="hidden">
+<div class="row" style="margin:12px 0"><h2 id="welcome">لوحة التحكم</h2><button class="btn" id="logout">تسجيل الخروج</button></div>
+<div class="card"><div class="grid"><div class="stat"><span>إجمالي الديون</span><b id="totalDebt">—</b><small>ر.ع</small></div><div class="stat"><span>إجمالي المدفوعات</span><b id="totalPaid">—</b><small>ر.ع</small></div><div class="stat"><span>الرصيد المتبقي</span><b id="balance">—</b><small>ر.ع</small></div></div></div>
+<section id="driverPanel" class="card hidden"><h3>إضافة عميل</h3><form id="customerForm"><label>اسم العميل</label><input id="newCustomerName" required><label>رقم هاتف العميل بصيغة دولية</label><input id="newCustomerPhone" placeholder="+968XXXXXXXX" required><button class="btn gold" style="margin-top:12px">إضافة العميل</button><p id="customerMessage" aria-live="polite"></p></form><h3>العملاء</h3><div id="customersList"></div><div id="debtEditor" class="hidden"><h3>تسجيل دين للعميل المحدد</h3><form id="debtForm"><label>المبلغ (ر.ع)</label><input id="debtAmount" type="number" min="0.001" step="0.001" required><label>الوصف</label><input id="debtDescription"><button class="btn primary" style="margin-top:12px">حفظ الدين</button></form></div><h3>طلبات السداد</h3><div id="requestsList"></div></section>
+<section id="customerPanel" class="card hidden"><h3>حسابي</h3><p class="muted">كل عملية دين أو دفعة تظهر بشكل مستقل.</p><div id="customerLedger"></div><h3>طلب تسجيل دفعة</h3><form id="requestForm"><label>المبلغ (ر.ع)</label><input id="requestAmount" type="number" min="0.001" step="0.001" required><label>ملاحظة</label><input id="requestNote"><button class="btn gold" style="margin-top:12px">إرسال طلب السداد</button><p id="requestMessage"></p></form></section>
+</section>
+</main><footer>ميزان — بياناتك المالية لا يطلع عليها إلا الحساب المخوّل.</footer>
+<script>
+const SUPABASE_URL="https://ingxdolexilgguqkxoxk.supabase.co";
+const SUPABASE_KEY="sb_publishable_YJ2IeGfNqRsduntCXIQ0Ig_VJelGEBt";
+const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+let mode="login",user=null,profile=null,selectedCustomer=null,customers=[];
+const $=id=>document.getElementById(id), money=n=>Number(n||0).toFixed(3)+" ر.ع";
+function msg(id,text,kind="muted"){const e=$(id);e.textContent=text;e.className=kind}
+document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{mode=b.dataset.mode;document.querySelectorAll("[data-mode]").forEach(x=>x.classList.toggle("active",x===b));$("extraFields").classList.toggle("hidden",mode==="login");$("authSubmit").textContent=mode==="login"?"دخول":mode==="driver"?"إنشاء حساب سائق":"تفعيل حساب العميل";msg("authMessage","");});
+function normalizePhone(v){return v.trim().replace(/[\s()-]/g,"")}
+$("authForm").onsubmit=async e=>{e.preventDefault();msg("authMessage","جارٍ الاتصال...");const phone=normalizePhone($("phone").value),password=$("password").value;
+try{
+ if(mode==="login"){const {data,error}=await sb.auth.signInWithPassword({phone,password});if(error)throw error;user=data.user;}
+ else {const {data,error}=await sb.auth.signUp({phone,password,options:{data:{display_name:$("displayName").value.trim()}}});if(error)throw error;if(!data.user)throw Error("تعذر إنشاء الحساب.");user=data.user;
+ if(mode==="driver"){const {error:pe}=await sb.from("drivers").insert({user_id:user.id,display_name:$("displayName").value.trim(),phone_number:phone});if(pe)throw pe;}
+ else {const {error:ce}=await sb.rpc("claim_customer_account",{p_customer_no:$("customerNo").value.trim()});if(ce)throw ce;}
+ }
+ await loadApp();
+}catch(err){msg("authMessage",err.message||"تعذر إكمال العملية.","error");}};
+async function loadApp(){const {data:{user:u}}=await sb.auth.getUser();if(!u)throw Error("يرجى تسجيل الدخول.");user=u;$("auth").classList.add("hidden");$("app").classList.remove("hidden");$("sessionLabel").textContent=u.phone||"حساب مسجل";const {data:d,error}=await sb.from("drivers").select("*").eq("user_id",u.id).maybeSingle();if(error)throw error;profile=d;
+const {data:c}=await sb.from("customers").select("*").eq(profile?"driver_id":"auth_user_id",u.id).order("created_at",{ascending:false});customers=c||[];
+$("driverPanel").classList.toggle("hidden",!profile);$("customerPanel").classList.toggle("hidden",!!profile);$("welcome").textContent=profile?"لوحة السائق":"حساب العميل";
+if(profile){renderCustomers();await loadRequests();}else await loadCustomerLedger();}
+function renderCustomers(){$("customersList").innerHTML="";customers.forEach(c=>{const d=document.createElement("div");d.className="item row";const t=document.createElement("div");t.innerHTML="<b></b><br><small class='muted'></small>";t.querySelector("b").textContent=c.name;t.querySelector("small").textContent="رقم العميل: "+c.customer_no+" · "+(c.phone_number||"");const b=document.createElement("button");b.className="btn";b.textContent="تسجيل دين";b.onclick=()=>{selectedCustomer=c;$("debtEditor").classList.remove("hidden");$("debtEditor").scrollIntoView({behavior:"smooth"});};d.append(t,b);$("customersList").append(d);});}
+$("customerForm").onsubmit=async e=>{e.preventDefault();try{const {error}=await sb.from("customers").insert({driver_id:user.id,name:$("newCustomerName").value.trim(),phone_number:normalizePhone($("newCustomerPhone").value),customer_no:"MZ-"+Math.random().toString(36).slice(2,8).toUpperCase()});if(error)throw error;msg("customerMessage","تمت إضافة العميل.","success");e.target.reset();await loadApp();}catch(x){msg("customerMessage",x.message,"error");}};
+$("debtForm").onsubmit=async e=>{e.preventDefault();if(!selectedCustomer)return;try{const {error}=await sb.from("debts").insert({driver_id:user.id,customer_id:selectedCustomer.id,amount:Number($("debtAmount").value),debt_year:new Date().getFullYear(),description:$("debtDescription").value.trim()});if(error)throw error;e.target.reset();msg("customerMessage","تم حفظ الدين.","success");await loadApp();}catch(x){msg("customerMessage",x.message,"error");}};
+async function loadCustomerLedger(){const c=customers[0];if(!c)return;$("welcome").textContent="مرحباً "+c.name;const [{data:debts,error:de},{data:pays,error:pe},{data:adj}]=await Promise.all([sb.from("debts").select("*").eq("customer_id",c.id).order("created_at",{ascending:false}),sb.from("payments").select("*").eq("customer_id",c.id).order("paid_at",{ascending:false}),sb.from("debt_adjustments").select("*").eq("customer_id",c.id).order("created_at",{ascending:false})]);if(de||pe)throw de||pe;const rows=[...(debts||[]).map(x=>({date:x.created_at,label:"دين جديد",amount:x.amount,kind:"debt"})),...(pays||[]).map(x=>({date:x.paid_at,label:"دفعة",amount:-x.amount,kind:"paid"})),...(adj||[]).map(x=>({date:x.created_at,label:x.reason,amount:-x.amount,kind:"paid"}))].sort((a,b)=>new Date(b.date)-new Date(a.date));$("customerLedger").innerHTML=rows.length?"":"<p class='muted'>لا توجد حركات مسجلة بعد.</p>";rows.forEach(r=>{const el=document.createElement("div");el.className="item row";const a=document.createElement("span");a.textContent=r.label+" · "+new Date(r.date).toLocaleDateString("ar-OM");const b=document.createElement("b");b.textContent=(r.amount>0?"+":"")+money(r.amount);b.className=r.amount>0?"danger":"success";el.append(a,b);$("customerLedger").append(el);});const total=rows.reduce((s,r)=>s+r.amount,0);$("totalDebt").textContent=money((debts||[]).reduce((s,x)=>s+Number(x.amount),0));$("totalPaid").textContent=money((pays||[]).reduce((s,x)=>s+Number(x.amount),0)+(adj||[]).reduce((s,x)=>s+Number(x.amount),0));$("balance").textContent=money(total);}
+$("requestForm").onsubmit=async e=>{e.preventDefault();try{const {error}=await sb.rpc("submit_customer_payment_request",{p_amount:Number($("requestAmount").value),p_note:$("requestNote").value.trim()});if(error)throw error;msg("requestMessage","تم إرسال طلب السداد للسائق.","success");e.target.reset();}catch(x){msg("requestMessage",x.message,"error");}};
+async function loadRequests(){const {data,error}=await sb.from("payment_requests").select("*,customers(name,customer_no)").eq("driver_id",user.id).eq("status","pending").order("created_at",{ascending:false});if(error)throw error;$("requestsList").innerHTML="";(data||[]).forEach(r=>{const el=document.createElement("div");el.className="item";const title=document.createElement("b");title.textContent=(r.customers?.name||"عميل")+" — "+money(r.amount);const note=document.createElement("p");note.textContent=r.note||"طلب سداد";const yes=document.createElement("button");yes.className="btn primary";yes.textContent="اعتماد";yes.onclick=()=>review(r.id,true);const no=document.createElement("button");no.className="btn";no.textContent="رفض";no.onclick=()=>review(r.id,false);el.append(title,note,yes,no);$("requestsList").append(el);});if(!data?.length)$("requestsList").textContent="لا توجد طلبات معلقة.";}
+async function review(id,approve){const {error}=await sb.rpc("review_payment_request",{p_request_id:id,p_approve:approve});if(error)alert(error.message);else await loadRequests();}
+$("logout").onclick=async()=>{await sb.auth.signOut();location.reload();};
+sb.auth.onAuthStateChange((_event,session)=>{if(session&&!user)loadApp().catch(e=>msg("authMessage",e.message,"error"));});
+sb.auth.getSession().then(({data})=>{if(data.session)loadApp().catch(e=>{console.error(e);$("auth").classList.remove("hidden");msg("authMessage",e.message,"error");});});
+</script>
+</body></html>
